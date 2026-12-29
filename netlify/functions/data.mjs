@@ -1,14 +1,19 @@
-import { getStore } from "@netlify/blobs";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { openStore, readLegacy, writeJSON } from "../lib/store.mjs";
 
-const APP_VERSION = "1.8";
+const APP_VERSION = "1.9";
 const SCHEMA_VERSION = 4;
-const STORE_NAME = "arshjulet-shared";
 const MAX_BACKUPS = 100;
-const DEPLOY_CONTEXT = process.env.CONTEXT || "dev";
-const IS_PRODUCTION = DEPLOY_CONTEXT === "production";
-const DATA_SCOPE = IS_PRODUCTION ? "production" : `preview/${process.env.DEPLOY_ID || DEPLOY_CONTEXT}`;
-const DATA_KEY = `${DATA_SCOPE}/state`;
-const BACKUP_PREFIX = `${DATA_SCOPE}/backups/`;
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_EMAILS_PER_OWNER = 20;
+const EMAIL_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+
+// Produktion har sin egen data. Förhandsvisningar och lokal utveckling får en separat kopia.
+const scopeFor = (context) => {
+  const deploy = context?.deploy;
+  if (deploy?.context === "production") return "production";
+  return `preview/${deploy?.id || deploy?.context || "dev"}`;
+};
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -85,7 +90,26 @@ function validate(value) {
   if (!Array.isArray(value.types) || !Array.isArray(value.owners) || !Array.isArray(value.activities)) return "Listorna saknas.";
   if (value.types.length > 500 || value.owners.length > 500 || value.activities.length > 20000) return "Datamängden är för stor.";
   if (JSON.stringify(value).length > 4_000_000) return "Datamängden är för stor.";
+  for (const owner of value.owners) {
+    const emails = owner?.emails;
+    if (emails === undefined) continue;
+    if (!Array.isArray(emails) || emails.length > MAX_EMAILS_PER_OWNER) return `Högst ${MAX_EMAILS_PER_OWNER} mejladresser per ansvarig.`;
+    if (!emails.every((email) => typeof email === "string" && email.length <= 254 && EMAIL_PATTERN.test(email))) return "Ogiltig mejladress.";
+  }
   return "";
+}
+
+const digest = (value) => createHash("sha256").update(value).digest();
+
+function checkPassword(request) {
+  const expected = process.env.APP_PASSWORD || "";
+  if (expected.length < MIN_PASSWORD_LENGTH) {
+    return json({ error: `Lösenordet är inte konfigurerat. Sätt APP_PASSWORD (minst ${MIN_PASSWORD_LENGTH} tecken) i Netlify.`, code: "NOT_CONFIGURED" }, 503);
+  }
+  let given = "";
+  try { given = decodeURIComponent(request.headers.get("x-app-password") || ""); } catch {}
+  if (!timingSafeEqual(digest(given), digest(expected))) return json({ error: "Fel lösenord.", code: "AUTH" }, 401);
+  return null;
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -150,38 +174,44 @@ function mergeStates(baseInput, localInput, remoteInput) {
   return { merged, conflicts };
 }
 
-async function pruneBackups(store) {
-  const { blobs } = await store.list({ prefix: BACKUP_PREFIX });
+async function pruneBackups(store, prefix) {
+  const { blobs } = await store.list({ prefix });
   if (blobs.length <= MAX_BACKUPS) return;
   const old = blobs.sort((a, b) => a.key.localeCompare(b.key)).slice(0, blobs.length - MAX_BACKUPS);
   await Promise.all(old.map((entry) => store.delete(entry.key)));
 }
 
-async function readCurrent(store, cachedEtag) {
-  const entry = await store.getWithMetadata(DATA_KEY, {
+async function readCurrent(store, scope, cachedEtag) {
+  const key = `${scope}/state`;
+  const entry = await store.getWithMetadata(key, {
     consistency: "strong",
     type: "json",
     ...(cachedEtag ? { etag: cachedEtag } : {}),
   });
   if (entry) return entry;
 
-  let initial = defaults();
-  if (!IS_PRODUCTION) {
-    const production = await store.get("production/state", { consistency: "strong", type: "json" });
-    if (production) initial = migrate(production);
-  }
-  const created = await store.setJSON(DATA_KEY, initial, { onlyIfNew: true });
+  // Första läsningen: kopiera produktionsdatan, eller flytta över datan från den gamla butiken.
+  const source = (scope !== "production" && await store.get("production/state", { consistency: "strong", type: "json" }))
+    || await readLegacy();
+  const initial = source ? migrate(source) : defaults();
+  const created = await writeJSON(store, key, initial, { onlyIfNew: true });
   if (created.modified) return { data: initial, etag: created.etag, metadata: {} };
-  return store.getWithMetadata(DATA_KEY, { consistency: "strong", type: "json" });
+  return store.getWithMetadata(key, { consistency: "strong", type: "json" });
 }
 
-export default async (request) => {
-  const store = getStore(STORE_NAME);
+export default async (request, context) => {
+  const denied = checkPassword(request);
+  if (denied) return denied;
+
+  const store = openStore();
+  const scope = scopeFor(context);
+  const dataKey = `${scope}/state`;
+  const backupPrefix = `${scope}/backups/`;
 
   try {
     if (request.method === "GET") {
       const cachedEtag = request.headers.get("if-none-match") || "";
-      const entry = await readCurrent(store, cachedEtag);
+      const entry = await readCurrent(store, scope, cachedEtag);
       if (cachedEtag && entry && entry.etag === cachedEtag && entry.data === null) {
         return new Response(null, { status: 304, headers: { etag: entry.etag, "cache-control": "no-store" } });
       }
@@ -189,8 +219,8 @@ export default async (request) => {
       let etag = entry.etag;
       if (JSON.stringify(migrated) !== JSON.stringify(entry.data)) {
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        await store.setJSON(`${BACKUP_PREFIX}${stamp}-pre-migration-v${entry.data.schemaVersion || 1}`, entry.data);
-        const result = await store.setJSON(DATA_KEY, migrated, { onlyIfMatch: entry.etag });
+        await store.setJSON(`${backupPrefix}${stamp}-pre-migration-v${entry.data.schemaVersion || 1}`, entry.data);
+        const result = await writeJSON(store, dataKey, migrated, { onlyIfMatch: entry.etag });
         if (result.modified) etag = result.etag;
       }
       return json({ data: migrated, appVersion: APP_VERSION }, 200, { etag });
@@ -207,7 +237,7 @@ export default async (request) => {
       if (baseProblem) return json({ error: "Synkroniseringsunderlaget saknas. Ladda om sidan.", code: "BASE_DATA" }, 400);
 
       const local = migrate(payload.data);
-      let current = await readCurrent(store);
+      let current = await readCurrent(store, scope);
 
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const remote = migrate(current.data);
@@ -233,13 +263,13 @@ export default async (request) => {
         next.revision = (Number(remote.revision) || 0) + 1;
         next.updatedAt = new Date().toISOString();
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        await store.setJSON(`${BACKUP_PREFIX}${stamp}-${crypto.randomUUID().slice(0, 8)}-r${String(remote.revision || 0).padStart(6, "0")}`, remote);
-        const result = await store.setJSON(DATA_KEY, next, { onlyIfMatch: current.etag });
+        await store.setJSON(`${backupPrefix}${stamp}-${crypto.randomUUID().slice(0, 8)}-r${String(remote.revision || 0).padStart(6, "0")}`, remote);
+        const result = await writeJSON(store, dataKey, next, { onlyIfMatch: current.etag });
         if (result.modified) {
-          await pruneBackups(store);
+          await pruneBackups(store, backupPrefix);
           return json({ data: next, appVersion: APP_VERSION, autoMerged: payload.etag !== current.etag }, 200, { etag: result.etag });
         }
-        current = await readCurrent(store);
+        current = await readCurrent(store, scope);
       }
 
       return json({ error: "Flera ändringar kom in samtidigt. Försök igen.", code: "BUSY" }, 409, { etag: current.etag });
@@ -252,6 +282,9 @@ export default async (request) => {
   }
 };
 
-export const config = { path: "/api/data" };
+export const config = {
+  path: "/api/data",
+  rateLimit: { windowSize: 60, windowLimit: 300, aggregateBy: ["ip", "domain"] },
+};
 
 export { defaults, mergeStates, migrate, validate };
