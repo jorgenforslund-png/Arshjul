@@ -1,4 +1,4 @@
-# Årshjulet – delad Netlify-version 1.8
+# Årshjulet – delad Netlify-version 1.9
 
 Den här versionen använder Netlify Functions och Netlify Blobs så att alla som öppnar samma Netlify-adress arbetar med samma aktiviteter, typer, ansvariga och inställningar.
 
@@ -18,7 +18,7 @@ Vanlig statisk drag-och-släpp-publicering ska inte användas eftersom appen inn
 
 ## Gemensam data och uppdateringar
 
-- Produktionsdatan ligger i den site-övergripande Blob-butiken `arshjulet-shared` och följer därför med mellan nya driftsättningar.
+- Produktionsdatan ligger i den site-övergripande Blob-butiken `arshjulet-v2` och följer därför med mellan nya driftsättningar.
 - Varje skrivning använder ETag-kontroll. En äldre flik kan inte skriva över en nyare ändring utan konfliktvarning.
 - De senaste 100 versionerna sparas automatiskt som säkerhetskopior.
 - Dataformatet har `schemaVersion` och migreras till aktuell struktur när det läses eller sparas.
@@ -33,7 +33,31 @@ Vanlig statisk drag-och-släpp-publicering ska inte användas eftersom appen inn
 
 ## Åtkomst
 
-Inget användar- eller behörighetssystem finns i appen. Alla som har länken kan läsa och ändra innehållet. Om åtkomsten behöver begränsas kan Netlifys lösenordsskydd aktiveras för hela projektet.
+Årshjulet skyddas av ett gemensamt lösenord som kontrolleras i serverfunktionen. Alla som har lösenordet kan läsa och ändra innehållet, inklusive mejladresserna. Utan `APP_PASSWORD` (minst 12 tecken) lämnar appen inte ut någon data.
+
+## E-postpåminnelser
+
+Varje ansvarig kan ha upp till 20 mejladresser. Funktionen `reminders` körs varje morgon (07:00 UTC) och mejlar via Resend:
+
+- tre dagar före aktivitetens start, på fredagen om den dagen är en helg
+- vid nästa körning om aktiviteten läggs in med kortare varsel, dock aldrig på eller efter startdagen
+- en gång per aktivitet, datum och mottagare (flyttas aktiviteten går en ny påminnelse)
+- för flerdagarsaktiviteter och perioder bara före start
+
+Miljövariabler i Netlify (ändringar kräver ny driftsättning):
+
+| Variabel | Innehåll |
+|---|---|
+| `APP_PASSWORD` | Gemensamt lösenord, minst 12 tecken |
+| `RESEND_API_KEY` | API-nyckel från Resend med rätt att skicka |
+| `MAIL_FROM` | Avsändare på en domän som är verifierad i Resend, t.ex. `Årshjulet <arshjulet@example.com>` |
+| `MAIL_REPLY_TO` | Valfri svarsadress |
+
+Saknas `RESEND_API_KEY` eller `MAIL_FROM` skickas inga mejl. Schemalagda funktioner körs inte på förhandsvisningar.
+
+## Lagring
+
+Från 1.9 ligger datan i butiken `arshjulet-v2`. Den kopieras automatiskt från `arshjulet-shared` vid första läsningen. Den gamla butiken lämnas orörd, så en återgång till 1.8 visar datan som den såg ut vid flytten.
 
 ## Lokal testning
 
