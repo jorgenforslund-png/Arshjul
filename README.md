@@ -1,4 +1,4 @@
-# Årshjulet – delad Netlify-version 1.9
+# Årshjulet – delad Netlify-version 1.10
 
 Den här versionen använder Netlify Functions och Netlify Blobs så att alla som öppnar samma Netlify-adress arbetar med samma aktiviteter, typer, ansvariga och inställningar.
 
@@ -33,7 +33,7 @@ Vanlig statisk drag-och-släpp-publicering ska inte användas eftersom appen inn
 
 ## Åtkomst
 
-Årshjulet skyddas av ett gemensamt lösenord som kontrolleras i serverfunktionen. Alla som har lösenordet kan läsa och ändra innehållet, inklusive mejladresserna. Utan `APP_PASSWORD` (minst 12 tecken) lämnar appen inte ut någon data.
+Årshjulet skyddas av ett gemensamt lösenord som kontrolleras i serverfunktionen. Alla som har lösenordet kan läsa och ändra innehållet, inklusive mejladresserna. Utan `APP_PASSWORD` (minst 12 tecken) lämnar appen inte ut någon data. Lösenordet sparas i webbläsaren tills man väljer **Logga ut** under kugghjulet.
 
 ## E-postpåminnelser
 

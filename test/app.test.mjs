@@ -59,7 +59,7 @@ test("mejladresser sparas, ogiltiga avvisas och gamla butiken rörs inte", async
   const { data } = await response.json();
   const next = structuredClone(data);
   next.owners[0].emails = ["inte en adress"];
-  const put = (value) => call("PUT", { body: { appVersion: "1.9", etag: response.headers.get("etag"), baseData: data, data: value } });
+  const put = (value) => call("PUT", { body: { appVersion: "1.10", etag: response.headers.get("etag"), baseData: data, data: value } });
   assert.equal((await put(next)).status, 400);
   next.owners[0].emails = ["vd@example.com"];
   assert.equal((await put(next)).status, 200);
@@ -74,7 +74,7 @@ test("två samtidiga sparningar skriver inte över varandra", async () => {
   const save = (name) => {
     const next = structuredClone(data);
     next.types.push({ id: name, name, color: "#111111" });
-    return call("PUT", { body: { appVersion: "1.9", etag, baseData: data, data: next } });
+    return call("PUT", { body: { appVersion: "1.10", etag, baseData: data, data: next } });
   };
   const results = await Promise.all([save("ett"), save("två")]);
   assert.deepEqual(results.map((result) => result.status), [200, 200]);
@@ -87,7 +87,7 @@ test("förhandsvisning får en kopia och kan inte skriva över produktion", asyn
   const response = await call("GET", {}, preview);
   const { data } = await response.json();
   const next = { ...data, activities: [] };
-  await call("PUT", { body: { appVersion: "1.9", etag: response.headers.get("etag"), baseData: data, data: next } }, preview);
+  await call("PUT", { body: { appVersion: "1.10", etag: response.headers.get("etag"), baseData: data, data: next } }, preview);
   assert.equal((await (await call("GET")).json()).data.activities.length, 1);
 });
 

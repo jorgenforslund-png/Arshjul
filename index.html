@@ -83,7 +83,7 @@
         <div class="group full"><label for="settingTitle">Namn på hjulet</label><input class="field" id="settingTitle" maxlength="100" required></div>
         <div class="group full"><label for="settingSubtitle">Beskrivning</label><input class="field" id="settingSubtitle" maxlength="180"></div>
         <div class="group full"><label for="settingBackgroundColor">Bakgrund utanför årshjulet</label><div class="setting-color"><input class="color-wide" id="settingBackgroundColor" type="color" aria-label="Bakgrundsfärg"><input class="field" id="settingBackgroundHex" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#f1efe9" aria-label="Bakgrundsfärg som hexkod"></div></div>
-        <div class="group full"><div class="version-card"><span>Teknisk appversion</span><b>1.9</b></div><button type="button" class="btn small changelog-trigger" id="showChangelog">☰ Visa uppdateringslogg</button></div>
+        <div class="group full"><div class="version-card"><span>Teknisk appversion</span><b>1.10</b></div><button type="button" class="btn small changelog-trigger" id="showChangelog">☰ Visa uppdateringslogg</button> <button type="button" class="clear" id="logout" style="align-self:flex-end">Logga ut</button></div>
         <div class="group full backup-card" id="backupSettings" hidden><p>Det finns en lokal säkerhetskopia från en tidigare sparningskonflikt.</p><button type="button" class="btn small" id="restoreConflictBackup">Återställ säkerhetskopian</button></div>
       </div><div class="form-actions"><button type="button" class="btn" id="resetSettings">Återställ standard</button><div class="right-actions"><button type="button" class="btn" data-close="settingsModal">Avbryt</button><button class="btn primary" type="submit">Spara inställningar</button></div></div></form>
     </section>
@@ -109,8 +109,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
   (function(){
-    var APP_VERSION='1.9',API='/api/data',KEY='arshjulet-shared-cache-v4',LEGACY_KEY='arshjulet-v1',usingLegacy=false,months=['Januari','Februari','Mars','April','Maj','Juni','Juli','Augusti','September','Oktober','November','December'];
+    var APP_VERSION='1.10',API='/api/data',KEY='arshjulet-shared-cache-v4',LEGACY_KEY='arshjulet-v1',usingLegacy=false,months=['Januari','Februari','Mars','April','Maj','Juni','Juli','Augusti','September','Oktober','November','December'];
     var CHANGELOG=[
+      {version:'1.10',summary:'Utloggningsknapp i inställningarna. Lösenordet och den lokala kopian av datan tas bort från webbläsaren.'},
       {version:'1.9',summary:'E-postpåminnelse tre dagar före varje aktivitet till adresserna hos ansvarig. Årshjulet skyddas med ett gemensamt lösenord.'},
       {version:'1.8',summary:'Flerdagarsaktiviteter visas som vanliga, sammanhållna aktivitetskort med datumintervall, antal dagar och ansvarig. Periodens exakta längd markeras i kortets nederkant.'},
       {version:'1.7',summary:'Sammanhängande flerdagarsaktiviteter kan flyttas med dra-och-släpp via aktivitetsrutan eller dess etikett. Start- och slutdatum följer med så att periodens längd bevaras.'},
@@ -153,6 +154,7 @@
     var PASSWORD_KEY='arshjulet-password';
     function authHeaders(extra){return Object.assign({'x-app-password':encodeURIComponent(localStorage.getItem(PASSWORD_KEY)||'')},extra||{})}
     function askPassword(message){var had=!!localStorage.getItem(PASSWORD_KEY);localStorage.removeItem(PASSWORD_KEY);q('loginError').textContent=message||'';q('loginError').hidden=!(message&&(had||message!=='Fel lösenord.'));setSync('Inloggning krävs','offline');if(q('loginModal').hidden)open('loginModal')}
+    function logout(){if((dirty||saveInFlight||pendingConflict)&&!confirm('Det finns ändringar som inte är sparade. Logga ut ändå?'))return;dirty=false;[PASSWORD_KEY,KEY,LEGACY_KEY,'arshjulet-conflict-backup'].forEach(function(k){localStorage.removeItem(k)});location.reload()}
     async function saveRemote(){
       if(!q('loginModal').hidden||saveInFlight||!dirty||!serverEtag||!serverBaseState||pendingConflict)return;saveInFlight=true;clearTimeout(saveTimer);var snapshot=lastSavedState,baseSnapshot=serverBaseState;
       try{var response=await fetch(API,{method:'PUT',headers:authHeaders({'content-type':'application/json'}),body:JSON.stringify({appVersion:APP_VERSION,etag:serverEtag,baseData:JSON.parse(baseSnapshot),data:JSON.parse(snapshot)})}),body=await response.json().catch(function(){return{}});
@@ -316,6 +318,7 @@
     q('activityDate').onchange=function(){q('repeatUntil').min=this.value;if(q('repeatUntil').value<this.value)q('repeatUntil').value=this.value.slice(0,4)+'-12-31';updateDurationFields()};
     q('timeline').ondragover=function(e){if(!draggingId)return;e.preventDefault();e.dataTransfer.dropEffect='move';showDropGuide(e)};q('timeline').ondrop=function(e){if(!draggingId)return;e.preventDefault();var a=data.activities.find(function(x){return x.id===draggingId}),date=dropDate(e);removeDropGuide();draggingId=null;if(!a)return;if(a.seriesId){queueSeriesMove(a,date);return}var delta=Math.round((new Date(date+'T12:00:00')-new Date(a.date+'T12:00:00'))/86400000);if(a.periodEnd)a.periodEnd=addDays(a.periodEnd,delta);a.date=date;save();render();toast(isWeekend(date)?'Aktiviteten placerades på en helg':((a.periodKind==='continuous'?'Flerdagarsaktiviteten':(a.periodEnd?'Periodaktiviteten':'Aktiviteten'))+' flyttades till '+fmt(date)))};q('timeline').ondragleave=function(e){if(!q('timeline').contains(e.relatedTarget))removeDropGuide()};
     q('moveSingle').onclick=function(){completeSeriesMove('single')};q('moveSeries').onclick=function(){completeSeriesMove('series')};q('cancelMove').onclick=cancelPendingMove;q('cancelMoveTop').onclick=cancelPendingMove;document.addEventListener('pointermove',resizePeriodMove);document.addEventListener('pointerup',finishPeriodResize);document.addEventListener('pointercancel',finishPeriodResize);
+    q('logout').onclick=logout;
     q('loginForm').onsubmit=function(e){e.preventDefault();localStorage.setItem(PASSWORD_KEY,q('loginPassword').value);q('loginPassword').value='';close('loginModal');if(dirty)saveRemote();else loadShared(!serverEtag)};
     q('keepLocal').onclick=function(){resolveConflict('local')};q('keepRemote').onclick=function(){resolveConflict('remote')};q('cancelConflict').onclick=cancelConflictDialog;q('cancelConflictTop').onclick=cancelConflictDialog;q('syncStatus').onclick=function(){if(pendingConflict){renderConflict();open('conflictModal')}};
     q('undo').onclick=undo;q('exportExcel').onclick=exportExcel;q('print').onclick=function(){window.print()};q('manage').onclick=openManage;q('settings').onclick=openSettings;q('new').onclick=function(){openActivity()};q('copyYear').onclick=openCopy;q('prev').onclick=function(){year--;closeFilters();render()};q('next').onclick=function(){year++;closeFilters();render()};
