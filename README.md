@@ -1,4 +1,4 @@
-# Årshjulet – delad Netlify-version 1.10
+# Årshjulet – delad Netlify-version 1.11
 
 Den här versionen använder Netlify Functions och Netlify Blobs så att alla som öppnar samma Netlify-adress arbetar med samma aktiviteter, typer, ansvariga och inställningar.
 

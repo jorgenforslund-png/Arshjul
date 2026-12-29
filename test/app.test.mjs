@@ -25,7 +25,7 @@ process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({
 })).toString("base64");
 
 const { default: api } = await import("../netlify/functions/data.mjs");
-const { dueReminders, reminderDate, sendReminders } = await import("../netlify/lib/reminders.mjs");
+const { buildEmail, dueReminders, reminderDate, sendReminders } = await import("../netlify/lib/reminders.mjs");
 const { openStore } = await import("../netlify/lib/store.mjs");
 
 const production = { deploy: { context: "production", id: "d1" } };
@@ -59,7 +59,7 @@ test("mejladresser sparas, ogiltiga avvisas och gamla butiken rörs inte", async
   const { data } = await response.json();
   const next = structuredClone(data);
   next.owners[0].emails = ["inte en adress"];
-  const put = (value) => call("PUT", { body: { appVersion: "1.10", etag: response.headers.get("etag"), baseData: data, data: value } });
+  const put = (value) => call("PUT", { body: { appVersion: "1.11", etag: response.headers.get("etag"), baseData: data, data: value } });
   assert.equal((await put(next)).status, 400);
   next.owners[0].emails = ["vd@example.com"];
   assert.equal((await put(next)).status, 200);
@@ -74,7 +74,7 @@ test("två samtidiga sparningar skriver inte över varandra", async () => {
   const save = (name) => {
     const next = structuredClone(data);
     next.types.push({ id: name, name, color: "#111111" });
-    return call("PUT", { body: { appVersion: "1.10", etag, baseData: data, data: next } });
+    return call("PUT", { body: { appVersion: "1.11", etag, baseData: data, data: next } });
   };
   const results = await Promise.all([save("ett"), save("två")]);
   assert.deepEqual(results.map((result) => result.status), [200, 200]);
@@ -87,7 +87,7 @@ test("förhandsvisning får en kopia och kan inte skriva över produktion", asyn
   const response = await call("GET", {}, preview);
   const { data } = await response.json();
   const next = { ...data, activities: [] };
-  await call("PUT", { body: { appVersion: "1.10", etag: response.headers.get("etag"), baseData: data, data: next } }, preview);
+  await call("PUT", { body: { appVersion: "1.11", etag: response.headers.get("etag"), baseData: data, data: next } }, preview);
   assert.equal((await (await call("GET")).json()).data.activities.length, 1);
 });
 
@@ -121,4 +121,14 @@ test("varje mottagare får ett eget mejl exakt en gång, och fel ger nytt förs�
   assert.deepEqual(calls.map((batch) => batch.map((mail) => mail.to)), [
     [["a@example.com"], ["b@example.com"]], [["a@example.com"], ["b@example.com"]], [["b@example.com"]],
   ]);
+});
+
+test("mejlet har html och text, och innehåll från appen kan inte bli html", () => {
+  const mail = buildEmail({
+    email: "a@example.com", owner: { name: "VD" }, type: { name: "Styrelse", color: "red;x:url(y)" },
+    activity: { name: "<a href=x>klicka</a>", date: "2027-03-10" },
+  }, { from: "x@example.com", url: "https://example.com", today: "2027-03-09" });
+  assert.ok(!mail.html.includes("<a href=x>") && mail.html.includes("&lt;a href=x&gt;"));
+  assert.ok(!mail.html.includes("url(y)"));
+  assert.ok(mail.html.includes("I morgon") && mail.text.startsWith("I morgon:"));
 });

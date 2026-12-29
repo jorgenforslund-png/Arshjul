@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { openStore, readLegacy, writeJSON } from "../lib/store.mjs";
 
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const SCHEMA_VERSION = 4;
 const MAX_BACKUPS = 100;
 const MIN_PASSWORD_LENGTH = 12;

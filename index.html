@@ -83,7 +83,7 @@
         <div class="group full"><label for="settingTitle">Namn på hjulet</label><input class="field" id="settingTitle" maxlength="100" required></div>
         <div class="group full"><label for="settingSubtitle">Beskrivning</label><input class="field" id="settingSubtitle" maxlength="180"></div>
         <div class="group full"><label for="settingBackgroundColor">Bakgrund utanför årshjulet</label><div class="setting-color"><input class="color-wide" id="settingBackgroundColor" type="color" aria-label="Bakgrundsfärg"><input class="field" id="settingBackgroundHex" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#f1efe9" aria-label="Bakgrundsfärg som hexkod"></div></div>
-        <div class="group full"><div class="version-card"><span>Teknisk appversion</span><b>1.10</b></div><button type="button" class="btn small changelog-trigger" id="showChangelog">☰ Visa uppdateringslogg</button> <button type="button" class="clear" id="logout" style="align-self:flex-end">Logga ut</button></div>
+        <div class="group full"><div class="version-card"><span>Teknisk appversion</span><b>1.11</b></div><button type="button" class="btn small changelog-trigger" id="showChangelog">☰ Visa uppdateringslogg</button> <button type="button" class="clear" id="logout" style="align-self:flex-end">Logga ut</button></div>
         <div class="group full backup-card" id="backupSettings" hidden><p>Det finns en lokal säkerhetskopia från en tidigare sparningskonflikt.</p><button type="button" class="btn small" id="restoreConflictBackup">Återställ säkerhetskopian</button></div>
       </div><div class="form-actions"><button type="button" class="btn" id="resetSettings">Återställ standard</button><div class="right-actions"><button type="button" class="btn" data-close="settingsModal">Avbryt</button><button class="btn primary" type="submit">Spara inställningar</button></div></div></form>
     </section>
@@ -109,8 +109,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
   (function(){
-    var APP_VERSION='1.10',API='/api/data',KEY='arshjulet-shared-cache-v4',LEGACY_KEY='arshjulet-v1',usingLegacy=false,months=['Januari','Februari','Mars','April','Maj','Juni','Juli','Augusti','September','Oktober','November','December'];
+    var APP_VERSION='1.11',API='/api/data',KEY='arshjulet-shared-cache-v4',LEGACY_KEY='arshjulet-v1',usingLegacy=false,months=['Januari','Februari','Mars','April','Maj','Juni','Juli','Augusti','September','Oktober','November','December'];
     var CHANGELOG=[
+      {version:'1.11',summary:'Tydligare påminnelsemejl med datum, nedräkning och knapp till årshjulet.'},
       {version:'1.10',summary:'Utloggningsknapp i inställningarna. Lösenordet och den lokala kopian av datan tas bort från webbläsaren.'},
       {version:'1.9',summary:'E-postpåminnelse tre dagar före varje aktivitet till adresserna hos ansvarig. Årshjulet skyddas med ett gemensamt lösenord.'},
       {version:'1.8',summary:'Flerdagarsaktiviteter visas som vanliga, sammanhållna aktivitetskort med datumintervall, antal dagar och ansvarig. Periodens exakta längd markeras i kortets nederkant.'},
